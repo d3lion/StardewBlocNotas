@@ -10,7 +10,7 @@ Un bloc de notas dentro del juego para apuntar objetivos y recordatorios. Se abr
 2. Clic derecho en el ZIP → **Extraer todo**.
 3. Abre la carpeta extraída y haz doble clic en **`Instalar.bat`**.
 
-El instalador busca el juego y copia el mod. Si no tienes [SMAPI](https://smapi.io), el cargador de mods, te pregunta antes de descargarlo de su GitHub oficial.
+El instalador busca el juego, copia el mod y crea el acceso directo «Stardew Valley (con mods)» en el escritorio. Si no tienes [SMAPI](https://smapi.io), el cargador de mods, lo descarga de su GitHub oficial y lo instala sin preguntar. También funciona desde el código fuente: en ese caso descarga el mod compilado de la última versión.
 
 Si Windows muestra un aviso azul, es porque el instalador no está firmado: **Más información → Ejecutar de todas formas**. Es un script de texto que puedes leer en [`instalador/`](instalador/).
 
