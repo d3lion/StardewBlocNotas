@@ -1,7 +1,7 @@
 {
   "Name": "Bloc de Notas",
   "Author": "d3lion",
-  "Version": "1.0.0",
+  "Version": "1.0.1",
   "Description": "Un bloc de notas con varias páginas, accesible desde un icono en la esquina superior izquierda.",
   "UniqueID": "BlocNotas.StardewBlocNotas",
   "EntryDll": "StardewBlocNotas.dll",

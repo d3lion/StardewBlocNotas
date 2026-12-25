@@ -6,7 +6,7 @@ Un bloc de notas dentro del juego para apuntar objetivos y recordatorios. Se abr
 
 ## Instalar en Windows
 
-1. Descarga `StardewBlocNotas-1.0.0.zip`.
+1. Descarga `StardewBlocNotas-1.0.1.zip`.
 2. Clic derecho en el ZIP → **Extraer todo**.
 3. Abre la carpeta extraída y haz doble clic en **`Instalar.bat`**.
 
