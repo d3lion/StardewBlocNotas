@@ -1,7 +1,7 @@
-﻿# Instala Bloc de Notas y, si falta y el usuario acepta, SMAPI desde su GitHub oficial.
+﻿# Instala Bloc de Notas y todo lo que falte: SMAPI, el propio mod y el acceso directo.
+# Las descargas salen de los GitHub oficiales y se comprueban con su SHA-256.
 param(
     [string]$GamePath,
-    [switch]$Si,          # responde "sí" a todo
     [switch]$SinAcceso    # no crea el acceso directo
 )
 $ErrorActionPreference = 'Stop'
@@ -9,11 +9,6 @@ $ProgressPreference = 'SilentlyContinue'
 $MinSmapi = [version]'4.1.0'
 
 function Test-Game([string]$Path) { $Path -and (Test-Path -LiteralPath (Join-Path $Path 'Stardew Valley.dll')) }
-
-function Confirm-Step([string]$Question) {
-    if ($Si) { return $true }
-    return (Read-Host "$Question [S/N]") -match '^\s*[sSyY]'
-}
 
 function Find-Game {
     $candidates = @()
@@ -51,28 +46,42 @@ function Select-Game {
     return $dialog.SelectedPath
 }
 
-function Install-Smapi([string]$Game) {
+# Descarga y extrae en $Destination un ZIP de la última versión publicada en GitHub.
+function Get-ReleaseZip([string]$Repo, [string]$Pattern, [string]$Name, [string]$Destination) {
     [Net.ServicePointManager]::SecurityProtocol = [Net.ServicePointManager]::SecurityProtocol -bor [Net.SecurityProtocolType]::Tls12
-    $release = Invoke-RestMethod 'https://api.github.com/repos/Pathoschild/SMAPI/releases/latest' -Headers @{ 'User-Agent' = 'instalador-mod' }
-    $asset = $release.assets | Where-Object { $_.name -match '^SMAPI-[\d.]+-installer\.zip$' } | Select-Object -First 1
-    if (-not $asset -or -not $asset.digest) { throw 'No encuentro el instalador de SMAPI. Instálalo desde https://smapi.io y repite.' }
+    try { $release = Invoke-RestMethod "https://api.github.com/repos/$Repo/releases/latest" -Headers @{ 'User-Agent' = 'instalador-mod' } }
+    catch { throw "No puedo conectar con GitHub para descargar $Name. Revisa tu conexión y repite. ($($_.Exception.Message))" }
+    $asset = $release.assets | Where-Object { $_.name -match $Pattern } | Select-Object -First 1
+    if (-not $asset -or -not $asset.digest) { throw "No encuentro la descarga de $Name en https://github.com/$Repo/releases" }
 
-    $temp = Join-Path ([IO.Path]::GetTempPath()) ('smapi-' + [guid]::NewGuid().ToString('N'))
-    New-Item -ItemType Directory $temp | Out-Null
-    try {
-        Write-Host "Descargando SMAPI $($release.tag_name)..."
-        $zip = Join-Path $temp 'smapi.zip'
-        Invoke-WebRequest $asset.browser_download_url -OutFile $zip -UseBasicParsing
-        if ('sha256:' + (Get-FileHash -LiteralPath $zip).Hash -ne $asset.digest) { throw 'La descarga de SMAPI está dañada. Vuelve a intentarlo.' }
-        Expand-Archive -LiteralPath $zip -DestinationPath "$temp\x"
-        $exe = Get-ChildItem "$temp\x" -Recurse -Filter 'SMAPI.Installer.exe' | Select-Object -First 1
-        Write-Host 'Instalando SMAPI...'
-        Start-Process $exe.FullName -ArgumentList "--install --game-path `"$Game`" --no-prompt" -Wait
-    }
-    finally { Remove-Item -LiteralPath $temp -Recurse -Force -ErrorAction SilentlyContinue }
+    Write-Host "Descargando $Name $($release.tag_name)..."
+    New-Item -ItemType Directory -Force $Destination | Out-Null
+    $zip = "$Destination.zip"
+    Invoke-WebRequest $asset.browser_download_url -OutFile $zip -UseBasicParsing
+    if ('sha256:' + (Get-FileHash -LiteralPath $zip).Hash -ne $asset.digest) { throw "La descarga de $Name está dañada. Vuelve a intentarlo." }
+    Expand-Archive -LiteralPath $zip -DestinationPath $Destination
+}
+
+function Install-Smapi([string]$Game, [string]$Temp) {
+    Get-ReleaseZip 'Pathoschild/SMAPI' '^SMAPI-[\d.]+-installer\.zip$' 'SMAPI' "$Temp\smapi"
+    $exe = Get-ChildItem "$Temp\smapi" -Recurse -Filter 'SMAPI.Installer.exe' | Select-Object -First 1
+    if (-not $exe) { throw 'La descarga no contiene el instalador de SMAPI. Instálalo desde https://smapi.io y repite.' }
+    Write-Host 'Instalando SMAPI...'
+    Start-Process $exe.FullName -ArgumentList "--install --game-path `"$Game`" --no-prompt" -Wait
     if (-not (Test-Path -LiteralPath "$Game\StardewModdingAPI.exe")) { throw 'SMAPI no se ha instalado. Hazlo desde https://smapi.io y repite.' }
 }
 
+# Carpeta con el mod compilado: la del ZIP publicado o, si solo está el código fuente, la descarga.
+function Get-ModFolder([string]$Temp) {
+    $local = "$PSScriptRoot\StardewBlocNotas"
+    if (Test-Path -LiteralPath "$local\StardewBlocNotas.dll") { return $local }
+    Get-ReleaseZip 'd3lion/StardewBlocNotas' '^StardewBlocNotas-[\d.]+\.zip$' 'Bloc de Notas' "$Temp\mod"
+    $dll = Get-ChildItem "$Temp\mod" -Recurse -Filter 'StardewBlocNotas.dll' | Select-Object -First 1
+    if (-not $dll) { throw 'La descarga no contiene el mod compilado.' }
+    return $dll.DirectoryName
+}
+
+$temp = Join-Path ([IO.Path]::GetTempPath()) ('blocnotas-' + [guid]::NewGuid().ToString('N'))
 try {
     Write-Host "`n  Bloc de Notas para Stardew Valley`n" -ForegroundColor Cyan
 
@@ -95,30 +104,42 @@ try {
     $installed = $null
     if (Test-Path -LiteralPath $smapi) { $installed = [version](Get-Item -LiteralPath $smapi).VersionInfo.FileVersion }
     if (-not $installed -or $installed -lt $MinSmapi) {
-        Write-Host "`nEl mod necesita SMAPI $MinSmapi o posterior, el cargador de mods gratuito de Stardew Valley." -ForegroundColor Yellow
-        if (-not (Confirm-Step '¿Lo descargo de su GitHub oficial (unos 40 MB) y lo instalo?')) { throw 'Sin SMAPI el mod no funciona. Instalación cancelada.' }
-        Install-Smapi $game
+        Write-Host "Falta SMAPI $MinSmapi o posterior, el cargador de mods. Lo instalo." -ForegroundColor Yellow
+        Install-Smapi $game $temp
     }
+    else { Write-Host "SMAPI: ya instalado ($installed)" }
 
     # Solo sustituye los archivos del mod: conserva config.json. Las notas están en otra carpeta.
+    $source = Get-ModFolder $temp
     $target = "$game\Mods\StardewBlocNotas"
     New-Item -ItemType Directory -Force $target | Out-Null
-    Copy-Item "$PSScriptRoot\StardewBlocNotas\*" $target -Force
+    Copy-Item "$source\*" $target -Force
+    Write-Host "Mod: $target"
 
     if (-not $SinAcceso) {
         $link = Join-Path ([Environment]::GetFolderPath('Desktop')) 'Stardew Valley (con mods).lnk'
-        if (-not (Test-Path -LiteralPath $link) -and (Confirm-Step '¿Creo un acceso directo en el escritorio para jugar con mods?')) {
-            $shortcut = (New-Object -ComObject WScript.Shell).CreateShortcut($link)
-            $shortcut.TargetPath = "$game\StardewModdingAPI.exe"
-            $shortcut.WorkingDirectory = $game
-            $shortcut.Save()
-        }
+        $shortcut = (New-Object -ComObject WScript.Shell).CreateShortcut($link)
+        $shortcut.TargetPath = "$game\StardewModdingAPI.exe"
+        $shortcut.WorkingDirectory = $game
+        $shortcut.IconLocation = "$game\Stardew Valley.exe,0"
+        $shortcut.Save()
+        Write-Host "Acceso directo: $link"
     }
 
-    Write-Host "`n¡Listo! Abre el juego con StardewModdingAPI.exe, entra en tu partida y pulsa N." -ForegroundColor Green
+    # Con Control inteligente de aplicaciones activado (1), Windows puede bloquear la DLL por no estar firmada.
+    $sac = (Get-ItemProperty 'HKLM:\SYSTEM\CurrentControlSet\Control\CI\Policy' -ErrorAction SilentlyContinue).VerifiedAndReputablePolicyState
+    if ($sac -eq 1 -and (Get-AuthenticodeSignature -LiteralPath "$target\StardewBlocNotas.dll").Status -ne 'Valid') {
+        Write-Host "`nArchivos instalados, pero Windows puede impedir que el mod se cargue." -ForegroundColor Yellow
+        Write-Host 'Tienes activado Control inteligente de aplicaciones y el mod no está firmado.'
+        Write-Host 'Si no aparece en el juego, míralo en Seguridad de Windows > Control de aplicaciones y navegador.'
+        exit 0
+    }
+
+    Write-Host "`n¡Listo! Abre «Stardew Valley (con mods)» o StardewModdingAPI.exe, entra en tu partida y pulsa N." -ForegroundColor Green
     exit 0
 }
 catch {
     Write-Host "`n$($_.Exception.Message)" -ForegroundColor Red
     exit 1
 }
+finally { Remove-Item -LiteralPath $temp -Recurse -Force -ErrorAction SilentlyContinue }
