@@ -1,5 +1,8 @@
 # Bloc de Notas para Stardew Valley
 
+> [!IMPORTANT]
+> **Este mod se ha mudado a [StardewMods](https://github.com/d3lion/StardewMods)**, junto con el resto de mis mods. Las versiones nuevas, desde la 1.1.0, se publican allí. Se instala encima de la que tengas y conserva tus notas.
+
 Un bloc de notas dentro del juego para apuntar objetivos y recordatorios. Se abre desde una libretita en la esquina superior izquierda.
 
 **[⬇ Descargar la última versión](https://github.com/d3lion/StardewBlocNotas/releases/latest)**
